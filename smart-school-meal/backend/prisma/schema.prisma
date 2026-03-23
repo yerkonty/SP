@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PARENT
+  SCHOOL_ADMIN
+  SCHOOL_TEACHER
+  ADMIN
+}
+
+enum TransactionType {
+  TOP_UP
+  PURCHASE
+  REFUND
+  CASHBACK
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  phone         String    @unique
+  password      String
+  name          String
+  role          Role      @default(PARENT)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  children       Child[]
+  paymentMethods PaymentMethod[]
+  schoolUsers    SchoolUser[]
+  otpCodes       OtpCode[]
+
+  @@map("users")
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  userId    String?
+  phone     String
+  code      String
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([phone, code])
+  @@map("otp_codes")
+}
+
+model School {
+  id            String    @id @default(cuid())
+  name          String
+  address       String
+  region        String
+  phone         String?
+  isActive      Boolean   @default(true)
+  plan          String    @default("basic")
+  studentsLimit Int       @default(200)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  children   Child[]
+  users      SchoolUser[]
+  menuItems  MenuItem[]
+
+  @@map("schools")
+}
+
+model SchoolUser {
+  id       String @id @default(cuid())
+  userId   String
+  schoolId String
+  role     String // admin, manager, cashier
+  isActive Boolean @default(true)
+
+  user   User   @relation(fields: [userId], references: [id])
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@unique([userId, schoolId])
+  @@map("school_users")
+}
+
+model Child {
+  id         String   @id @default(cuid())
+  studentId  String   @unique
+  name       String
+  className  String
+  schoolId   String
+  parentId   String
+  balance    Decimal  @default(0) @db.Decimal(10, 0)
+  dailyLimit Decimal? @db.Decimal(10, 0)
+  cardNumber String?  @unique
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  school       School        @relation(fields: [schoolId], references: [id])
+  parent       User          @relation(fields: [parentId], references: [id])
+  transactions Transaction[]
+
+  @@map("children")
+}
+
+model Transaction {
+  id             String            @id @default(cuid())
+  childId        String
+  type           TransactionType
+  amount         Decimal           @db.Decimal(10, 0)
+  description    String?
+  balanceBefore  Decimal           @db.Decimal(10, 0)
+  balanceAfter   Decimal           @db.Decimal(10, 0)
+  paymentMethod  String?
+  externalId     String?
+  status         TransactionStatus @default(PENDING)
+  createdAt      DateTime          @default(now())
+
+  child Child @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
+  @@index([externalId])
+  @@map("transactions")
+}
+
+model MenuItem {
+  id        String  @id @default(cuid())
+  schoolId  String
+  name      String
+  nameUz    String
+  price     Decimal @db.Decimal(10, 0)
+  category  String
+  isActive  Boolean @default(true)
+  imageUrl  String?
+  sortOrder Int     @default(0)
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@map("menu_items")
+}
+
+model PaymentMethod {
+  id        String  @id @default(cuid())
+  userId    String
+  type      String
+  token     String
+  last4     String?
+  isDefault Boolean @default(false)
+  isActive  Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("payment_methods")
+}
+
+model Setting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+
+  @@map("settings")
+}
