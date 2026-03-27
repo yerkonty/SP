@@ -1,99 +1,120 @@
 import { Request, Response } from 'express'
-import { prisma } from '../../database/prisma'
-import { NotFoundException } from '../../common/filters/http-exception.filter'
+import { getChildren, addChild, updateChild, removeChild, validateStudentId, getDemoSchools } from './children.service'
 
-class ChildrenController {
-  async list(req: Request, res: Response) {
-    // TODO: Get user from auth middleware
-    const userId = req.user?.id || 'demo-user-id'
-    
-    const children = await prisma.child.findMany({
-      where: { parentId: userId },
-      include: {
-        school: {
-          select: { id: true, name: true },
-        },
-      },
+export async function getChildrenHandler(req: Request, res: Response) {
+  const parentId = (req as any).user?.id || 'demo-parent'
+  
+  const children = await getChildren(parentId)
+  
+  res.json({
+    success: true,
+    data: children,
+  })
+}
+
+export async function addChildHandler(req: Request, res: Response) {
+  const parentId = (req as any).user?.id || 'demo-parent'
+  const { studentId, balance, dailyLimit, cardNumber } = req.body
+  
+  if (!studentId) {
+    res.status(400).json({
+      success: false,
+      error: { message: 'ID ученика обязателен' }
     })
-    
-    res.json({
-      success: true,
-      data: children,
-    })
+    return
   }
-
-  async create(req: Request, res: Response) {
-    const { studentId, name, className, schoolId } = req.body
-    const parentId = req.user?.id || 'demo-user-id'
-    
-    const child = await prisma.child.create({
-      data: {
-        studentId,
-        name,
-        className,
-        schoolId,
-        parentId,
-      },
+  
+  try {
+    const child = await addChild(parentId, {
+      studentId,
+      balance: balance || 0,
+      dailyLimit: dailyLimit || null,
+      cardNumber: cardNumber || null,
     })
     
     res.status(201).json({
       success: true,
       data: child,
     })
-  }
-
-  async get(req: Request, res: Response) {
-    const { id } = req.params
-    
-    const child = await prisma.child.findUnique({
-      where: { id },
-      include: {
-        school: true,
-        transactions: {
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-        },
-      },
-    })
-    
-    if (!child) {
-      throw new NotFoundException('Child not found')
-    }
-    
-    res.json({
-      success: true,
-      data: child,
-    })
-  }
-
-  async update(req: Request, res: Response) {
-    const { id } = req.params
-    const { dailyLimit } = req.body
-    
-    const child = await prisma.child.update({
-      where: { id },
-      data: { dailyLimit },
-    })
-    
-    res.json({
-      success: true,
-      data: child,
-    })
-  }
-
-  async delete(req: Request, res: Response) {
-    const { id } = req.params
-    
-    await prisma.child.update({
-      where: { id },
-      data: { isActive: false },
-    })
-    
-    res.json({
-      success: true,
-      data: { message: 'Child removed' },
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      error: { message: error.message }
     })
   }
 }
 
-export const childrenController = new ChildrenController()
+export async function updateChildHandler(req: Request, res: Response) {
+  const parentId = (req as any).user?.id || 'demo-parent'
+  const { id } = req.params
+  const { dailyLimit, isActive } = req.body
+  
+  try {
+    const child = await updateChild(parentId, id, { dailyLimit, isActive })
+    
+    res.json({
+      success: true,
+      data: child,
+    })
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      error: { message: error.message }
+    })
+  }
+}
+
+export async function removeChildHandler(req: Request, res: Response) {
+  const parentId = (req as any).user?.id || 'demo-parent'
+  const { id } = req.params
+  
+  try {
+    await removeChild(parentId, id)
+    
+    res.json({
+      success: true,
+      data: { message: 'Ребёнок удалён' },
+    })
+  } catch (error: any) {
+    res.status(400).json({
+      success: false,
+      error: { message: error.message }
+    })
+  }
+}
+
+export async function validateStudentHandler(req: Request, res: Response) {
+  const { studentId } = req.body
+  
+  if (!studentId) {
+    res.status(400).json({
+      success: false,
+      error: { message: 'ID ученика обязателен' }
+    })
+    return
+  }
+  
+  const result = await validateStudentId(studentId)
+  
+  if (!result.valid) {
+    res.status(400).json({
+      success: false,
+      error: { message: result.message }
+    })
+    return
+  }
+  
+  res.json({
+    success: true,
+    data: result.student,
+  })
+}
+
+export async function getSchoolsHandler(req: Request, res: Response) {
+  const schools = getDemoSchools()
+  
+  res.json({
+    success: true,
+    data: schools,
+  })
+}

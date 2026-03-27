@@ -1,9 +1,10 @@
 import { Router } from 'express'
-import { transactionsController } from './transactions.controller'
+import { getTransactionsHandler, getTodayStatsHandler, createTransactionHandler } from './transactions.controller'
 
 const router = Router()
 
-router.get('/', transactionsController.list)
-router.get('/:id', transactionsController.get)
+router.get('/', getTransactionsHandler)
+router.get('/today', getTodayStatsHandler)
+router.post('/', createTransactionHandler)
 
 export const transactionsRouter = router
